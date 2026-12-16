@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+# Build output of the examples only. Do NOT ignore *.map / *.rst globally:
+# the test fixtures are made of those files.
+examples/*/build/

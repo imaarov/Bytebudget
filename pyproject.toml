@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bytebudget"
+version = "0.1.0"
+description = "What each function and variable costs in an SDCC STM8 build"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+bytebudget = "bytebudget.cli:main"
