@@ -13,6 +13,8 @@ def _section(
         header += f"  ({100 * total / limit:.1f}% of {limit})"
         if total > limit:
             header += f"  OVER BUDGET by {total - limit}"
+    if not entries:
+        return [header]
     lines = [header, f"  {'bytes':>6}  {'area':<11}  {'symbol':<32}  module"]
 
     ordered = sorted(entries, key=lambda e: (-e.size, e.name))
