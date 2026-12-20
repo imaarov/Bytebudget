@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .parse_map import Area, Symbol, parse_map
-from .parse_rst import parse_rst
+from .parse_rst import Listing, parse_listing, parse_rst
 
 FLASH_AREAS = ("HOME", "GSINIT", "GSFINAL", "CONST", "INITIALIZER", "CODE")
 RAM_AREAS = ("DATA", "INITIALIZED")
@@ -36,6 +36,10 @@ class Usage:
     flash: list[Entry] = field(default_factory=list)
     ram: list[Entry] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    listings: list[Listing] = field(default_factory=list)
+    areas: list[Area] = field(default_factory=list)
+    libraries: list[str] = field(default_factory=list)  # object files taken from libraries
+    public: set[str] = field(default_factory=set)  # names in the map, i.e. not static
 
     @property
     def flash_total(self) -> int:
@@ -90,7 +94,8 @@ def analyze(map_path: Path) -> Usage:
     if not any(area.name == "CODE" for area in linker_map.areas):
         raise ValueError(f"{map_path} does not look like an SDCC STM8 map file")
 
-    usage = Usage()
+    usage = Usage(areas=linker_map.areas, libraries=linker_map.libraries,
+                  public={symbol.name for symbol in linker_map.symbols})
     listed: list[Symbol] = []
     for object_path in linker_map.objects:
         listing = find_listing(object_path, map_path.resolve().parent)
@@ -100,7 +105,9 @@ def analyze(map_path: Path) -> Usage:
                 "counted with the symbol before them"
             )
         else:
-            listed += parse_rst(listing.read_text(errors="replace"))
+            text = listing.read_text(errors="replace")
+            listed += parse_rst(text)
+            usage.listings.append(parse_listing(text))
 
     # Listing symbols go first so their full names win over the map's cut ones.
     symbols = listed + linker_map.symbols

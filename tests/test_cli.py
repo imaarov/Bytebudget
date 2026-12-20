@@ -21,9 +21,9 @@ def run(*args):
 
 class Cli(unittest.TestCase):
     def test_within_budget(self):
-        status, out, _ = run(MAP, "--max-flash", "367", "--max-ram", "22")
+        status, out, _ = run(MAP, "--max-flash", "367", "--max-ram", "1024")
         self.assertEqual(status, 0)
-        self.assertIn("FLASH  367 bytes  (100.0% of 367)", out)
+        self.assertIn("FLASH  367 bytes of 367  (100.0%)", out)
         self.assertNotIn("OVER", out)
 
     def test_over_flash_budget(self):
@@ -32,7 +32,16 @@ class Cli(unittest.TestCase):
         self.assertIn("OVER BUDGET by 1", out)
 
     def test_over_ram_budget(self):
-        self.assertEqual(run(MAP, "--max-ram", "21")[0], 1)
+        self.assertEqual(run(MAP, "--max-ram", "21")[0], 1)  # variables alone do not fit
+
+    def test_the_stack_must_fit_too(self):
+        # variables end at address 23 and the worst stack is 33 bytes
+        status, out, _ = run(MAP, "--max-ram", "56")
+        self.assertEqual(status, 0)
+        status, out, _ = run(MAP, "--max-ram", "55")
+        self.assertEqual(status, 1)
+        self.assertIn("OVER BUDGET by 1", out)
+        self.assertIn("can need 33 bytes", out)
 
     def test_top_still_accounts_for_every_byte(self):
         out = run(MAP, "--top", "1")[1]

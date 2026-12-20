@@ -20,6 +20,8 @@ _AREA = re.compile(
 _SYMBOL = re.compile(
     r"^\s+(?P<address>[0-9A-F]{8})\s+(?P<name>\S+)(?:\s+(?P<module>\S+))?\s*$"
 )
+# /usr/share/sdcc/lib/stm8/stm8.lib  [ _mullong.rel ]
+_LIBRARY = re.compile(r"^\S.*\.lib\s+\[\s*(?P<name>\S+)\s*\]\s*$")
 # main.rel      [ main ]
 _OBJECT = re.compile(r"^(?P<path>\S.*?\.rel)(?:\s+\[.*\])?\s*$")
 
@@ -47,18 +49,25 @@ class LinkerMap:
     areas: list[Area] = field(default_factory=list)
     symbols: list[Symbol] = field(default_factory=list)
     objects: list[str] = field(default_factory=list)  # linked .rel paths
+    libraries: list[str] = field(default_factory=list)  # object files taken from .lib files
 
 
 def parse_map(text: str) -> LinkerMap:
     result = LinkerMap()
     in_area = False  # symbols before the first area are linker constants
     in_files = False
+    in_libraries = False
 
     for line in text.splitlines():
         if line.startswith("Files Linked"):
-            in_files = True
-        elif line.startswith(("Libraries Linked", "User Base Address")):
-            in_files = False
+            in_files, in_libraries = True, False
+        elif line.startswith("Libraries Linked"):
+            in_files, in_libraries = False, True
+        elif line.startswith("User Base Address"):
+            in_files = in_libraries = False
+        elif in_libraries:
+            if match := _LIBRARY.match(line):
+                result.libraries.append(match["name"])
         elif in_files:
             if match := _OBJECT.match(line):
                 result.objects.append(match["path"])

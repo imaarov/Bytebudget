@@ -20,6 +20,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from dataclasses import dataclass, field
 
+from .access import INDEXED, READ_WRITE, WRITE, accesses
 from .decode import Insn, decode
 from .image import Image
 from .sizes import Entry
@@ -31,8 +32,6 @@ INDIRECT = ("indirect", "indirectf")
 ITC_SPR = range(0x7F70, 0x7F78)
 VECTOR_BASE, VECTOR_SLOTS = 0x8000, 32
 RESET_SLOT, TRAP_SLOT, TLI_SLOT = 0, 1, 2
-ADDRESS_KINDS = ("short", "long", "ext")
-INDEXED_LONG = ("(l,X)", "(l,Y)", "(e,X)", "(e,Y)")
 STATUS_RANK = {"exact": 0, "bounded": 1, "partial": 2}
 
 
@@ -72,7 +71,12 @@ class Unit:
     rim: bool = False
     itc_write: bool = False
     tables: list[tuple[int, int, int]] = field(default_factory=list)  # jp, table, n
-    insns: int = 0
+    body: dict[int, Insn] = field(default_factory=dict)  # every instruction found
+    refs: set[tuple[int, str]] = field(default_factory=set)  # (address, r|w|rw|a)
+
+    @property
+    def insns(self) -> int:
+        return len(self.body)
 
     @property
     def net(self) -> int:
@@ -241,7 +245,7 @@ class Analyzer:
                     problem("undecodable", address)
                     break
                 by_end[insn.next] = insn
-                unit.insns += 1
+                unit.body[address] = insn
                 unit.peak = max(unit.peak, depth)
                 self._scan(unit, insn)
                 m, ops = insn.mnemonic, insn.operands
@@ -317,16 +321,12 @@ class Analyzer:
         if insn.mnemonic == "rim" or (
                 insn.mnemonic == "ld" and insn.operands[0][0] == "CC"):
             unit.rim = True  # may lower the interrupt level
-        writes = insn.mnemonic not in ("tnz", "cp", "cpw", "btjt", "btjf", "bcp") and not (
-            insn.mnemonic in ("ld", "ldw") and insn.operands[0][0] in ("A", "X", "Y")
-        )
-        if writes:
-            for kind, value in insn.operands:
-                if kind in ADDRESS_KINDS and value in ITC_SPR:
-                    unit.itc_write = True
-                # base + index (0..255) can land on the registers
-                if kind in INDEXED_LONG and ITC_SPR[0] - 255 <= value <= ITC_SPR[-1]:
-                    unit.itc_write = True
+        indexed = any(kind in INDEXED for kind, _ in insn.operands)
+        first = ITC_SPR[0] - (255 if indexed else 0)  # base + index can land on them
+        for address, how in accesses(insn):
+            unit.refs.add((address, how))
+            if how in (WRITE, READ_WRITE) and first <= address <= ITC_SPR[-1]:
+                unit.itc_write = True
 
     def _callee(self, unit: Unit, target: int, site: int) -> Unit | None:
         if target in self._active:
@@ -546,8 +546,13 @@ class Analyzer:
         return found
 
 
-def analyze_stack(image: Image, flash: list[Entry]) -> StackReport:
+def analyze_stack(image: Image, flash: list[Entry],
+                  keep: list[Analyzer] | None = None) -> StackReport:
+    """Worst-case stack of a whole program. ``keep`` collects the Analyzer for callers
+    that want the call graph and the decoded instructions as well."""
     analyzer = Analyzer(image, flash)
+    if keep is not None:
+        keep.append(analyzer)
     vectors = analyzer.vectors()
     reset = next((t for s, t in vectors if s == RESET_SLOT), None)
     handlers = [(s, t) for s, t in vectors if s != RESET_SLOT]
