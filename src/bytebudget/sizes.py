@@ -28,6 +28,7 @@ class Entry:
     size: int
     area: str
     module: str | None
+    address: int = 0
 
 
 @dataclass
@@ -59,12 +60,12 @@ def split_area(area: Area, symbols: Iterable[Symbol]) -> list[Entry]:
     entries = []
     first = addresses[0] if addresses else area.end
     if first > area.start:
-        entries.append(Entry(NO_LABEL, first - area.start, area.name, None))
+        entries.append(Entry(NO_LABEL, first - area.start, area.name, None, area.start))
 
     for address, next_address in zip(addresses, addresses[1:] + [area.end]):
         symbol = by_address[address]
         entries.append(
-            Entry(symbol.name, next_address - address, area.name, symbol.module)
+            Entry(symbol.name, next_address - address, area.name, symbol.module, address)
         )
     return entries
 

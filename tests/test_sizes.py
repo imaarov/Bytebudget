@@ -27,6 +27,10 @@ class SplitArea(unittest.TestCase):
         symbols = [Symbol("_full_name", 0x8000), Symbol("_full_na", 0x8000)]
         self.assertEqual(split_area(self.area, symbols)[0].name, "_full_name")
 
+    def test_entries_know_their_address(self):
+        entries = split_area(self.area, [Symbol("_a", 0x8005)])
+        self.assertEqual([e.address for e in entries], [0x8000, 0x8005])
+
     def test_symbols_outside_the_area_are_ignored(self):
         entries = split_area(self.area, [Symbol("_a", 0x8000), Symbol("_x", 0x8014)])
         self.assertEqual([e.name for e in entries], ["_a"])
