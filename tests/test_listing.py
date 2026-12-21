@@ -72,5 +72,29 @@ class Access(unittest.TestCase):
         self.assertEqual(self.modes("CD8300"), [])                     # call 0x8300
 
 
+class DataExtents(unittest.TestCase):
+    """A module's own bytes end where its last row ends: the next bytes are not its."""
+
+    CONST = '                                     40 \t.area CONST\n                                    237 \t.area CONST\n      0080EA                        238 _uart_put_hex8_digits_65536_19:\n      0080EA 30 31 32 33 34 35 36   239 \t.ascii "0123456789ABCDEF"\n             37 38 39 41 42 43 44\n             45 46\n      0080FA 00                     240 \t.db 0x00'
+
+    def test_a_long_ascii_directive_and_the_closing_byte_are_counted(self):
+        listing = parse_listing(self.CONST)
+        self.assertEqual(listing.extents["CONST"], (0x80EA, 0x80FB))
+
+    def test_space_directives_count_for_ram(self):
+        line = "      00001B                         22 \t.ds 32"
+        listing = parse_listing("                                     10 \t.area DATA\n" + line)
+        self.assertEqual(listing.extents["DATA"], (0x1B, 0x1B + 32))
+
+    def test_the_last_symbol_stops_at_its_module_end(self):
+        from bytebudget.sizes import NO_LABEL, Entry, clip_to_modules
+        listing = parse_listing(self.CONST)
+        listing.module = "uart"
+        entries = [Entry("_digits", 28, "CONST", "uart", 0x80EA)]
+        out = clip_to_modules(entries, [listing])
+        self.assertEqual([(e.name, e.size) for e in out], [("_digits", 17), (NO_LABEL, 11)])
+        self.assertEqual(out[1].address, 0x80FB)
+
+
 if __name__ == "__main__":
     unittest.main()

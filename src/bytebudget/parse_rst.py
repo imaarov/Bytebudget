@@ -49,6 +49,31 @@ _AREA = re.compile(r"^\s+\d+\s\t\.area\s+(?P<name>\w+)")
 _VERSION = re.compile(r"^\s+\d+\s; Version (?P<text>.+?)\s*$")
 
 
+#       008086 30 31 32 33 34 35 36   239 	.ascii "0123456789ABCDEF"
+#       00001B                         22 	.ds 32
+# The columns of SDCC's listing are fixed: address, up to 7 bytes, line number.
+_DATA_BYTES = re.compile(r"(?:[0-9A-F]{2}\s)*[0-9A-F]{2}")
+_DATA_REST = re.compile(r"\s*\d+\s(?P<text>.*)$")
+_SPACE = re.compile(r"\.(?:ds|blkb)\s+(?P<size>\d+)")
+
+
+def _data_row(line: str) -> tuple[int, int] | None:
+    """(address, length) of a line that places bytes without an instruction in it."""
+    if len(line) < 36 or line[:6].strip() or line[12] != " ":
+        return None
+    try:
+        address = int(line[6:12], 16)
+    except ValueError:
+        return None
+    raw, rest = line[13:34].strip(), _DATA_REST.match(line[34:])
+    if not rest or "[" in raw:
+        return None
+    if raw:
+        return (address, len(raw.split())) if _DATA_BYTES.fullmatch(raw) else None
+    space = _SPACE.search(rest["text"])
+    return (address, int(space["size"])) if space else None
+
+
 @dataclass(frozen=True)
 class Source:
     """One line of C, as SDCC quotes it in the listing."""
@@ -75,13 +100,29 @@ class Listing:
     rows: list[Row] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
     declared: dict[str, int] = field(default_factory=dict)  # "_name" -> index in sources
+    # area -> (first address, end address) of the bytes this module puts in it
+    extents: dict[str, tuple[int, int]] = field(default_factory=dict)
+
+
+def _extend(listing: Listing, area: str, start: int, length: int) -> None:
+    if area and length:
+        low, high = listing.extents.get(area, (start, start))
+        listing.extents[area] = (min(low, start), max(high, start + length))
+
+
+_CONTINUATION = re.compile(r"^ {13}(?P<raw>(?:[0-9A-F]{2} ?)+)\s*$")
 
 
 def parse_listing(text: str) -> Listing:
     listing = Listing()
     index: dict[Source, int] = {}
-    area, current, announced = "", None, None
+    area, current, announced, last = "", None, None, None
     for line in text.splitlines():
+        if (match := _CONTINUATION.match(line)) and last:
+            more = len(match["raw"].split())  # a long .ascii goes on over several lines
+            _extend(listing, last[0], last[1] + last[2], more)
+            last = (last[0], last[1], last[2] + more)
+            continue
         if match := _MODULE.match(line):
             listing.module = match["name"]
         elif match := _VERSION.match(line):
@@ -99,6 +140,12 @@ def parse_listing(text: str) -> Listing:
                 listing.declared["_" + match["name"]] = announced
         elif match := _CODE_LINE.match(line):
             raw = bytes.fromhex(match["raw"])
-            listing.rows.append(Row(int(match["address"], 16), raw, match["text"].strip(),
+            address = int(match["address"], 16)
+            listing.rows.append(Row(address, raw, match["text"].strip(),
                                     int(match["cycles"]), area, current))
+            _extend(listing, area, address, len(raw))
+            last = (area, address, len(raw))
+        elif data := _data_row(line):
+            _extend(listing, area, *data)
+            last = (area, data[0], data[1])
     return listing

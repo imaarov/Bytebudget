@@ -52,7 +52,15 @@ def _stack(model: dict) -> list[str]:
             lines.append(f"  {label:<5} {tower['name']:<8} {tower['total']:>4}  "
                          f"CPU saves {tower['context']}" + "".join(" > " + p for p in parts))
     for problem in stack["problems"]:
-        lines.append(f"  not followed: {messages.problem_title(problem)} in {problem['unit']}")
+        if problem["effect"] == "lower":
+            lines.append(f"  not followed: {messages.problem_title(problem)} in {problem['unit']}")
+    wider: dict[str, int] = {}
+    for problem in stack["problems"]:
+        if problem["effect"] == "upper":
+            title = messages.problem_title(problem)
+            wider[title] = wider.get(title, 0) + 1
+    for title, count in wider.items():
+        lines.append(f"  upper bound because: {title}" + (f" at {count} places" if count > 1 else ""))
     return lines
 
 

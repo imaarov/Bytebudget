@@ -124,5 +124,45 @@ class Unreferenced(unittest.TestCase):
         self.assertIn("asm", by_name(model)["never_called"])
 
 
+@unittest.skipUnless(shutil.which("sdcc"), "needs SDCC")
+class UnwiredInterrupt(unittest.TestCase):
+    def build(self, folder, main_extra=""):
+        for name in ("isr_main.c", "isr_other.c"):
+            shutil.copy(STACKPROGS / name, folder)
+        if main_extra:
+            path = Path(folder) / "isr_main.c"
+            path.write_text(path.read_text() + main_extra)
+        run = lambda *args: subprocess.run(["sdcc", "-mstm8", *args], cwd=folder, check=True,
+                                           capture_output=True)
+        run("-c", "isr_main.c")
+        run("-c", "isr_other.c")
+        run("isr_main.rel", "isr_other.rel", "-o", "fw.ihx")
+        return build_model(Path(folder) / "fw.map", chip=find_chip("STM8S103F3"))
+
+    def test_a_handler_missing_from_the_vector_table_is_reported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.build(folder)
+        finding = next(i for i in model["insights"] if i["code"] == "isr_unwired")
+        self.assertEqual([model["symbols"][i]["name"] for i in finding["symbols"]], ["timer_isr"])
+        self.assertNotIn("interrupt", by_name(model)["timer_isr"])
+        self.assertNotIn("unreferenced", {i["code"] for i in model["insights"]})
+
+    def test_declared_in_the_main_file_it_is_wired_and_the_warning_goes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.build(folder, "void timer_isr(void) __interrupt(23);\n")
+        self.assertNotIn("isr_unwired", {i["code"] for i in model["insights"]})
+        self.assertEqual(by_name(model)["timer_isr"]["interrupt"]["irq"], 23)
+
+
+class StringsAndLocals(unittest.TestCase):
+    def test_string_literal_text(self):
+        from bytebudget.model import string_literal
+        self.assertEqual(string_literal(b"ready\r\n\x00"), "ready\\r\\n")
+        self.assertEqual(string_literal(b'say "x"\x00'), 'say \\"x\\"')
+        self.assertIsNone(string_literal(b"a\x00b\x00"))   # two strings: not one literal
+        self.assertIsNone(string_literal(b"abc"))            # no terminator
+        self.assertIsNone(string_literal(b"\x01\x00"))       # not text
+
+
 if __name__ == "__main__":
     unittest.main()

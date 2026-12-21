@@ -7,6 +7,7 @@ The terminal report uses the English side of the same file.
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from importlib import resources
 
@@ -43,8 +44,8 @@ def insight(model: dict, item: dict, lang: str = "en") -> str:
     elif code == "stack_unproven":
         key = f"insight.{code}.{params['status']}"
         params["reasons"] = ", ".join(
-            f"{text(f'problem.{c}.title', lang, detail='…')}" + (f" ×{n}" if n > 1 else "")
-            for c, n in params["reasons"].items())
+            re.sub(r"\s*\(.*\)", "", text(f"problem.{c}.title", lang, detail="…")) +
+            (f" ×{n}" if n > 1 else "") for c, n in params["reasons"].items())
     elif code == "stack_nesting":
         params["reasons"] = ", ".join(text(f"nesting.{r['code']}", lang, name=r["name"])
                                       for r in params["reasons"])

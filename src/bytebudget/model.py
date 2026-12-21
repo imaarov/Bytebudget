@@ -7,6 +7,7 @@ what the tool could not prove is marked (``status``, ``problems``).
 
 from __future__ import annotations
 
+import re
 import sys
 from bisect import bisect_right
 from pathlib import Path
@@ -17,7 +18,7 @@ from .chips import Chip
 from .decode import Insn
 from .image import Image
 from .sizes import NO_LABEL, Entry, Usage, analyze
-from .stack import INTERRUPT_CONTEXT, Analyzer, StackReport, analyze_stack
+from .stack import INDIRECT, INTERRUPT_CONTEXT, Analyzer, StackReport, analyze_stack
 
 SCHEMA = 1
 CODE_AREAS = ("CODE", "HOME", "GSINIT", "GSFINAL")
@@ -57,6 +58,24 @@ def display_name(entry: Entry, kind: str, origin: str) -> str:
     return name
 
 
+ESCAPES = {10: "\\n", 13: "\\r", 9: "\\t", 34: '\\"', 92: "\\\\"}
+
+
+def string_literal(raw: bytes) -> str | None:
+    """A string constant as C source, or None when the bytes are not one string."""
+    if not raw or raw[-1] != 0 or 0 in raw[:-1]:
+        return None
+    out = []
+    for byte in raw[:-1]:
+        if byte in ESCAPES:
+            out.append(ESCAPES[byte])
+        elif 32 <= byte < 127:
+            out.append(chr(byte))
+        else:
+            return None
+    return "".join(out)
+
+
 class Model:
     def __init__(self, usage: Usage, image: Image | None, chip: Chip | None,
                  flash_size: int | None, ram_size: int | None, files: dict[str, str],
@@ -91,6 +110,7 @@ class Model:
             self.entries.append(entry)
             names[entry.name] = symbol["id"]
         self.by_label = names
+        self._name_locals()
         for symbol in self.symbols:  # an initial value belongs to its variable
             if symbol["kind"] == "initial_values":
                 target = self.by_label.get("_" + symbol["name"])
@@ -102,6 +122,25 @@ class Model:
                                   if self.symbols[i]["region"] == "flash" and e.size)
         self.ram_index = sorted((e.address, e.size, i) for i, e in enumerate(self.entries)
                                 if self.symbols[i]["region"] == "ram" and e.size)
+
+    def _name_locals(self) -> None:
+        """SDCC names a function's static variable ``_func_var_65536_19``. Show ``var``
+        and remember the function it belongs to."""
+        functions = sorted((s["name"] for s in self.symbols
+                            if s["kind"] == "function" and s["origin"] == "user"),
+                           key=len, reverse=True)
+        for symbol in self.symbols:
+            if symbol["kind"] not in ("variable", "const") or symbol["origin"] != "user":
+                continue
+            match = re.fullmatch(r"(.+)_\d+_\d+", symbol["name"])
+            if not match:
+                continue
+            for function in functions:
+                rest = match.group(1)
+                if rest.startswith(function + "_") and len(rest) > len(function) + 1:
+                    symbol["scope"] = function
+                    symbol["name"] = rest[len(function) + 1:]
+                    break
 
     def symbol_at(self, address: int) -> int | None:
         for index in (self.flash_index, self.ram_index):
@@ -193,6 +232,8 @@ class Model:
                         mine["calls"].add(target)
             for address, how in unit.refs:
                 self._touch(mine, address, how)
+            if any(insn.mnemonic == "iret" for insn in unit.body.values()):
+                mine["iret"] = True
         for symbol in self.symbols:
             if symbol["kind"] != "function":
                 continue
@@ -241,7 +282,11 @@ class Model:
             if symbol["kind"] in ("const", "initial_values"):
                 if self.image:
                     data = [self.image.read(a) for a in range(start, min(end, start + MAX_DATA_DUMP))]
-                    symbol["data"] = bytes(b or 0 for b in data).hex()
+                    raw = bytes(b or 0 for b in data)
+                    symbol["data"] = raw.hex()
+                    literal = string_literal(raw) if entry.name.startswith("___str_") else None
+                    if literal is not None:
+                        symbol["text"] = literal
                 continue
             if not self.with_asm or self.image is None:
                 continue
@@ -323,7 +368,19 @@ class Model:
                 if key not in seen:
                     seen.add(key)
                     problems.append({"unit": self.pretty(unit_name), "code": problem.code,
-                                     "address": problem.address, "detail": problem.detail})
+                                     "address": problem.address, "detail": problem.detail,
+                                     "effect": "lower"})
+        # What only widens the figure into an upper bound.
+        for entry in sorted(analyzer.reachable):
+            unit = report.units[entry]
+            for call in unit.calls:
+                if call.kind in INDIRECT:
+                    problems.append({"unit": self.pretty(unit.name), "code": "function_pointer",
+                                     "address": call.address,
+                                     "detail": str(len(report.pointer_targets)), "effect": "upper"})
+        if report.nesting == "possible":
+            problems.append({"unit": "", "code": "nesting", "address": None,
+                             "detail": "", "effect": "upper"})
         interrupts = [{
             "slot": i.slot, "irq": i.irq, "kind": i.kind, "name": self.pretty(i.name),
             "fn": self.symbol_at(i.entry), "need": i.result.need, "total": i.total,
@@ -347,6 +404,8 @@ class Model:
             "breakdown": report.breakdown, "variables_end": variables_end, "room": room,
             "free": free, "interrupts": interrupts, "problems": problems, "towers": towers,
             "context": INTERRUPT_CONTEXT, "reset": self.symbol_at(report.reset),
+            "pointer_targets": [{"address": t, "name": self.pretty(analyzer.name_of(t)),
+                                 "fn": self.symbol_at(t)} for t in report.pointer_targets],
         }
 
     # ---- findings --------------------------------------------------------
@@ -381,7 +440,10 @@ class Model:
                 add("stack_unproven", "warn", status=stack["status"], reasons=reasons)
             if stack["nesting"] == "possible":
                 add("stack_nesting", "info", reasons=stack["nesting_reasons"])
-            dead = [s for s in funcs if s.get("reachable") is False]
+            unwired = [s for s in funcs if s.get("iret") and "interrupt" not in s]
+            if unwired:
+                add("isr_unwired", "warn", [s["id"] for s in unwired], count=len(unwired))
+            dead = [s for s in funcs if s.get("reachable") is False and s not in unwired]
             if dead:
                 size = sum(s["size"] for s in dead)
                 big = flash_limit and size >= 0.05 * flash_limit

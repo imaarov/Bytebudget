@@ -74,6 +74,27 @@ def split_area(area: Area, symbols: Iterable[Symbol]) -> list[Entry]:
     return entries
 
 
+def clip_to_modules(entries: list[Entry], listings: list[Listing]) -> list[Entry]:
+    """Stop a symbol at the end of its own module's bytes.
+
+    The distance to the next symbol is too long for the last symbol of a module when
+    the next bytes belong to a library routine whose labels are private and so are
+    not in the map. Those bytes become "(no label)" instead of being charged to a
+    variable or table that does not own them.
+    """
+    ends = {(l.module, name): high for l in listings if l.module
+            for name, (low, high) in l.extents.items()}
+    out: list[Entry] = []
+    for entry in entries:
+        end = ends.get((entry.module, entry.area))
+        if end is not None and entry.address < end < entry.address + entry.size:
+            out.append(Entry(entry.name, end - entry.address, entry.area, entry.module, entry.address))
+            out.append(Entry(NO_LABEL, entry.address + entry.size - end, entry.area, None, end))
+        else:
+            out.append(entry)
+    return out
+
+
 def find_listing(object_path: str, map_dir: Path) -> Path | None:
     """Find the .rst that belongs to a linked .rel.
 
@@ -114,9 +135,9 @@ def analyze(map_path: Path) -> Usage:
 
     for area in linker_map.areas:
         if area.name in FLASH_AREAS:
-            usage.flash += split_area(area, symbols)
+            usage.flash += clip_to_modules(split_area(area, symbols), usage.listings)
         elif area.name in RAM_AREAS:
-            usage.ram += split_area(area, symbols)
+            usage.ram += clip_to_modules(split_area(area, symbols), usage.listings)
         elif area.name not in IGNORED_AREAS and area.size:
             usage.warnings.append(f"area {area.name} ({area.size} bytes) not counted")
 

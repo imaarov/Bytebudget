@@ -11,6 +11,7 @@
   "insight.stack_unproven.bounded": "The stack figure is an upper bound, not an exact value: the real worst case is this or smaller. Why: {reasons}.",
   "insight.stack_unproven.partial": "The stack figure is only a lower bound: the real worst case can be larger. Why: {reasons}.",
   "insight.stack_nesting": "Interrupts may nest ({reasons}), so every handler is counted at once. That is an upper bound.",
+  "insight.isr_unwired": "{names} end with iret, so they are interrupt handlers, but no vector points to them and they never run. SDCC builds the vector table in the file that contains main(): a handler defined in another file also needs its __interrupt prototype in that file.",
   "insight.unreferenced": "Functions that are never called, never used as a function pointer and are not interrupt handlers: {names} ({count} in total, {bytes} bytes). Check that no assembly code reaches them, then remove them to free {bytes} bytes.",
   "insight.big_frames": "{names} keep up to {bytes} bytes on the stack at one time. Large local arrays belong in static or global memory when only one caller uses them at a time.",
   "insight.biggest": "The biggest functions are {names}. The largest alone is {bytes} bytes, {percent}% of the flash used.",
@@ -41,6 +42,10 @@
   "problem.return_mismatch.help": "call/ret and callf/retf must be paired: this mixes the small and the large memory model.",
   "problem.trap_without_handler.title": "trap executed but no TRAP handler is set",
   "problem.trap_without_handler.help": "The CPU would jump through an empty vector.",
+  "problem.function_pointer.title": "Call through a function pointer ({detail} possible targets)",
+  "problem.function_pointer.help": "The tool cannot tell which function runs, so it counts the deepest of all functions whose address is loaded as a constant. The real figure is this or smaller.",
+  "problem.nesting.title": "Interrupts may nest",
+  "problem.nesting.help": "Some code can raise an interrupt priority level while a handler runs, so every handler is counted as if it were active at once. The real figure is this or smaller.",
   "nesting.rim_in_handler": "rim or a write to CC inside the handler {name}",
   "nesting.priority_register_written": "an ITC priority register is written in {name}"
  },
@@ -56,6 +61,7 @@
   "insight.stack_unproven.bounded": "عدد پشته یک کران بالاست، نه مقدار دقیق: بدترین حالت واقعی برابر این عدد یا کمتر است. دلیل: {reasons}.",
   "insight.stack_unproven.partial": "عدد پشته فقط یک کران پایین است: بدترین حالت واقعی می‌تواند بیشتر باشد. دلیل: {reasons}.",
   "insight.stack_nesting": "وقفه‌ها ممکن است تو در تو شوند ({reasons})، برای همین همهٔ ISRها هم‌زمان حساب شده‌اند. این یک کران بالاست.",
+  "insight.isr_unwired": "{names} با iret تمام می‌شوند، یعنی ISR هستند، ولی هیچ بردار وقفه‌ای به آن‌ها اشاره نمی‌کند و هرگز اجرا نمی‌شوند. SDCC جدول بردار را در فایلی می‌سازد که main() در آن است: ISRای که در فایل دیگری تعریف شده باید پروتوتایپ __interrupt خودش را در آن فایل هم داشته باشد.",
   "insight.unreferenced": "توابعی که هرگز فراخوانی نمی‌شوند، به‌عنوان اشاره‌گر تابع هم استفاده نشده‌اند و ISR هم نیستند: {names} (مجموعاً {count} تابع، {bytes} بایت). مطمئن شوید کد اسمبلی‌ای به آن‌ها نمی‌رسد، بعد حذفشان کنید تا {bytes} بایت آزاد شود.",
   "insight.big_frames": "{names} تا {bytes} بایت را هم‌زمان روی پشته نگه می‌دارند. آرایه‌های محلی بزرگ را اگر هم‌زمان فقط یک تابع لازم دارد بهتر است static یا سراسری کنید.",
   "insight.biggest": "بزرگ‌ترین توابع {names} هستند. فقط بزرگ‌ترینشان {bytes} بایت است، یعنی {percent}٪ فلش مصرفی.",
@@ -86,6 +92,10 @@
   "problem.return_mismatch.help": "call/ret و callf/retf باید جفت باشند: اینجا مدل حافظهٔ کوچک و بزرگ قاطی شده.",
   "problem.trap_without_handler.title": "دستور trap اجرا می‌شود ولی هیچ روتین TRAP تنظیم نشده",
   "problem.trap_without_handler.help": "CPU از یک بردار خالی می‌پرد.",
+  "problem.function_pointer.title": "فراخوانی از طریق اشاره‌گر تابع ({detail} مقصد ممکن)",
+  "problem.function_pointer.help": "ابزار نمی‌داند کدام تابع اجرا می‌شود، پس عمیق‌ترین تابع را از میان همهٔ توابعی که آدرسشان به‌صورت ثابت بارگذاری شده حساب می‌کند. مقدار واقعی برابر این یا کمتر است.",
+  "problem.nesting.title": "وقفه‌ها ممکن است تو در تو شوند",
+  "problem.nesting.help": "بعضی کدها می‌توانند وسط اجرای یک ISR سطح اولویت وقفه را عوض کنند، برای همین همهٔ ISRها طوری حساب شده‌اند که هم‌زمان فعال باشند. مقدار واقعی برابر این یا کمتر است.",
   "nesting.rim_in_handler": "دستور rim یا نوشتن در CC داخل ISR به نام {name}",
   "nesting.priority_register_written": "یک رجیستر اولویت ITC در {name} نوشته می‌شود"
  }
