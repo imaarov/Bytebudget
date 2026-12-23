@@ -1,33 +1,48 @@
 # Roadmap
 
-## v0.2: worst-case stack depth
+## Done
 
-**Do it by hand before writing any code.** Use `tests/fixtures/probe`:
+- **0.1** Flash and RAM per function and variable, from the `.map` and `.rst` files.
+- **0.2** Worst-case stack depth, decoded from the machine code and labelled exact,
+  upper bound or lower bound. Checked against the uCsim simulator.
+- **0.3** The interactive report in English and Persian, names for `static`
+  functions, local variables and strings, findings (runtime library, unwired
+  interrupts, unreferenced functions).
 
-1. Draw the call graph starting at `main`, plus the interrupt handler.
-2. In the `.rst` files, find what moves the stack pointer in each function:
-   `push`, `pushw`, `pop`, `popw`, `sub sp`, `addw sp`, and `call`
-   (2 bytes of return address).
-3. Find the deepest point of the deepest path. Then add the interrupt: the
-   STM8 pushes 9 bytes on entry, before the handler's own use.
-4. Check on a real chip: at startup, fill the unused RAM below the stack
-   pointer with `0xAA`, run, count how much was overwritten, print it on UART.
+## Next
 
-Then automate it. Rules to keep:
+**Compare two builds.** `bytebudget diff old.map new.map`: what did this change
+cost, per symbol, in flash, RAM and stack? The report would show it as a third
+view, with the same rulers.
 
-- Recursion or a call through a function pointer: print `unknown`, never guess.
-- Library routines have no listing: show them as `unknown` until there is a
-  trustworthy number for them.
-- Interrupts with different priorities can nest, and their costs add up.
+**Measure the stack on a real chip.** bytebudget proves a figure from the code. A
+small C snippet that fills the unused RAM with `0xAA` at start-up and reports how
+much was overwritten would let you check the figure on your own board. The
+measured value must never be above an exact or upper-bound figure.
 
-Prior art: [stm8-stack-usage](https://github.com/basilhussain/stm8-stack-usage)
-reports each function on its own, without following the call graph.
+**More chips.** Only chips whose sizes were checked against a datasheet are in
+`chips.py`. STM8S105 and the other families are missing for that reason, not because
+they do not work: pass `--flash-size` and `--ram-size`. Adding a chip is one line
+and a datasheet page number in the commit message.
 
-## v0.3: compare two builds
+**Register names.** Peripheral registers are shown by address. A name table needs
+the vendor's register list for each chip, checked, not recalled.
 
-`bytebudget diff old.map new.map`: what did this change cost?
+**Names for library helpers.** Routines such as `sub_84cb` are SDCC library code
+with no label in the listing. The library's own symbols could name them.
 
-## Later
+**Other SDCC versions and the large memory model.** Only SDCC 4.2.0 with the
+default model is tested. Reports of listings that parse wrongly are the most
+useful contribution.
 
-Point out functions nobody calls. For removing them,
-[stm8dce](https://github.com/CTXz/STM8-DCE) already exists.
+## Maybe
+
+- Writes to the interrupt priority registers through a computed pointer are not
+  detected. A conservative rule (any store through a pointer might do it) would
+  turn many exact results into upper bounds, so it needs a measured trade-off first.
+- Removing functions nobody calls is a different job:
+  [stm8dce](https://github.com/CTXz/STM8-DCE) already exists. bytebudget only reports them.
+
+Prior art for the stack figure:
+[stm8-stack-usage](https://github.com/basilhussain/stm8-stack-usage) reports each
+function on its own, without following the call graph.
