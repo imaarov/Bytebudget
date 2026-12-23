@@ -220,10 +220,44 @@ class InBrowser(unittest.TestCase):
         self.assertIn(status, page.inner_text(".state"))
 
     def test_the_phone_layout_does_not_scroll_sideways(self):
-        page = self.open(width=390)
-        for view in ("overview", "symbols", "stack", "source"):
-            page.click(f"#tab-{view}")
-            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, view)
+        # Persian is wider than English and runs right to left, so both are checked.
+        for lang in ("en", "fa"):
+            page = self.open(lang=lang, width=390)
+            for view in ("overview", "symbols", "stack", "source"):
+                page.click(f"#tab-{view}")
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"), 390, f"{lang} {view}")
+            page.click("#tab-symbols")
+            page.locator("tbody tr").first.click()
+            self.assertLessEqual(
+                page.evaluate("document.documentElement.scrollWidth"), 390, f"{lang} drawer")
+
+    def test_the_drawer_title_sits_at_the_start_edge_in_both_directions(self):
+        # Names are always left to right, but the box that holds one still
+        # belongs at the start edge of the page: right in Persian.
+        for lang in ("en", "fa"):
+            page = self.open(lang=lang, width=1400)
+            page.click("#tab-symbols")
+            page.locator("tbody tr").first.click()
+            gap = page.evaluate(
+                """() => {
+                  const head = document.querySelector('.dr-head').getBoundingClientRect();
+                  const range = document.createRange();   // the text itself, not its box
+                  range.selectNodeContents(document.querySelector('.dr-head .nm-main'));
+                  const name = range.getBoundingClientRect();
+                  return document.documentElement.dir === 'rtl' ? head.right - name.right : name.left - head.left;
+                }""")
+            self.assertLess(gap, 24, lang)
+
+    def test_a_value_is_never_squeezed_into_a_sliver_on_a_phone(self):
+        # The stack summary pairs a label with a value; on a phone the value
+        # used to get a few characters of width and wrapped one word per line.
+        for lang in ("en", "fa"):
+            page = self.open(lang=lang, width=390)
+            page.click("#tab-stack")
+            narrowest = page.evaluate(
+                "Math.min(...[...document.querySelectorAll('.kv dd')].map(e => e.getBoundingClientRect().width))")
+            self.assertGreater(narrowest, 200, lang)
 
 
 if __name__ == "__main__":
