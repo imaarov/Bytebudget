@@ -142,5 +142,16 @@ function flashBuckets() {
 }
 
 /* Stack facts used by the rulers and the stack view. */
+// An inequality sign is mirrored inside right-to-left text: "\u2264 90" would be drawn as
+// "90 \u2265", which reads as the opposite bound. A bound is therefore its own left-to-right
+// isolate (U+2066 ... U+2069), so the sign stays in front of the number in every language.
+function bound(status, text) {
+  const sign = status === "bounded" ? "\u2264" : status === "partial" ? "\u2265" : "";
+  return sign ? "\u2066" + sign + "\u00a0" + text + "\u2069" : text;
+}
+
+// The same with the unit after the isolate, so it follows the number the way the language reads.
+const boundBytes = (status, n) => bound(status, fmt(n)) + "\u00a0" + t(n === 1 ? "unit.byte" : "unit.bytes");
+
 const stackKind = STACK ? STACK.status : null; // exact | bounded | partial
 const stackTotal = STACK ? STACK.total : 0;

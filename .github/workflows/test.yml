@@ -4,12 +4,21 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y sdcc
+          python-version: ${{ matrix.python-version }}
+      # sdcc-ucsim is the STM8 simulator the stack tests measure against
+      - run: sudo apt-get update && sudo apt-get install -y sdcc sdcc-ucsim
       - run: pip install -e .
+      # the report's browser tests (both languages, phone width); they skip without it
+      - if: matrix.python-version == '3.13'
+        run: pip install playwright && playwright install --with-deps chromium
       - run: python -m unittest -v
       - run: sh examples/pin_toggle/build.sh
+      - run: sh examples/uart_logger/build.sh

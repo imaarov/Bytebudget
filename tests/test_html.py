@@ -2,6 +2,8 @@
 
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -148,13 +150,13 @@ class InBrowser(unittest.TestCase):
         cls.playwright.stop()
         cls.folder.cleanup()
 
-    def open(self, lang="en", width=1280):
+    def open(self, lang="en", width=1280, path=None):
         context = self.browser.new_context(viewport={"width": width, "height": 900})
         page = context.new_page()
         self.problems = []
         page.on("console", lambda m: self.problems.append(m.text) if m.type in ("error", "warning") else None)
         page.on("pageerror", lambda e: self.problems.append(str(e)))
-        page.goto(f"file://{self.path}")
+        page.goto(f"file://{path or self.path}")
         page.evaluate("l => { localStorage.clear(); localStorage.setItem('bytebudget.lang', l); }", lang)
         page.reload()
         self.addCleanup(context.close)
@@ -248,6 +250,41 @@ class InBrowser(unittest.TestCase):
                   return document.documentElement.dir === 'rtl' ? head.right - name.right : name.left - head.left;
                 }""")
             self.assertLess(gap, 24, lang)
+
+    @unittest.skipUnless(shutil.which("sdcc"), "needs SDCC to build a program with an upper bound")
+    def test_a_stack_bound_keeps_its_sign_in_front_of_the_number(self):
+        # Inside right-to-left text Unicode mirrors the inequality signs, so an
+        # upper bound "<= 90" was drawn as "90 >=": the opposite meaning at a glance.
+        # The sign must be drawn on the left of its number, in every language.
+        probe = """() => {
+          const out = [];
+          const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+          for (let node; (node = walker.nextNode());) {
+            const m = /([\u2264\u2265])\u00a0?\s*(\d)/.exec(node.data);
+            if (!m || !node.parentElement.getClientRects().length) continue;
+            const at = m.index, digit = m.index + m[0].length - 1;
+            const rect = (i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); return r.getBoundingClientRect(); };
+            out.push({text: node.data.trim(), sign: rect(at).left, digit: rect(digit).left, glyph: m[1]});
+          }
+          return out;
+        }"""
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work, True)
+        shutil.copy(Path(__file__).parent / "stackprogs" / "pointers.c", work)
+        subprocess.run(["sdcc", "-mstm8", "--opt-code-size", "pointers.c", "-o", "pointers.ihx"],
+                       cwd=work, check=True, capture_output=True)
+        model = build_model(work / "pointers.map", ihx_path=work / "pointers.ihx", chip=find_chip("STM8S103F3"))
+        self.assertEqual(model["stack"]["status"], "bounded")  # a call through a function pointer
+        report_html.write_html(model, work / "report.html", "en")
+        for lang in ("en", "fa"):
+            page = self.open(lang=lang, width=1400, path=work / "report.html")
+            seen = 0
+            for tab in ("overview", "symbols", "stack"):
+                page.click(f"#tab-{tab}")
+                for hit in page.evaluate(probe):
+                    seen += 1
+                    self.assertLess(hit["sign"], hit["digit"], f"{lang} {tab}: {hit['text']!r}")
+            self.assertGreaterEqual(seen, 3, f"{lang}: no bound was found, so the check proves nothing")
 
     def test_a_value_is_never_squeezed_into_a_sliver_on_a_phone(self):
         # The stack summary pairs a label with a value; on a phone the value

@@ -12,6 +12,15 @@ def bar(used: int, limit: int, width: int = 40) -> str:
     return "[" + "#" * filled + "." * (width - filled) + "]"
 
 
+def label(symbol: dict, width: int = 32) -> str:
+    """The name column. A string constant's own name is only a number, so show its text."""
+    text = symbol.get("text")
+    if text is None:
+        return symbol["name"]
+    room = width - 2  # the quotes
+    return '"' + (text if len(text) <= room else text[:room - 3] + "...") + '"'
+
+
 def where(model: dict, symbol: dict) -> str:
     if symbol.get("decl") is not None:
         source = model["sources"][symbol["decl"]]
@@ -30,7 +39,7 @@ def _section(model: dict, title: str, region: str, total: int, top: int | None) 
     lines.append(f"  {'bytes':>6}  {'area':<11}  {'symbol':<32}  where")
     shown = symbols[:top] if top else symbols
     for s in shown:
-        lines.append(f"  {s['size']:>6}  {s['area']:<11}  {s['name']:<32}  {where(model, s)}")
+        lines.append(f"  {s['size']:>6}  {s['area']:<11}  {label(s):<32}  {where(model, s)}")
     if rest := symbols[len(shown):]:
         lines.append(f"  {sum(s['size'] for s in rest):>6}  ({len(rest)} more)")
     return lines

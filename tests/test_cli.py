@@ -19,6 +19,22 @@ def run(*args):
     return status, out.getvalue(), err.getvalue()
 
 
+class Labels(unittest.TestCase):
+    def test_a_string_constant_shows_its_text_not_its_number(self):
+        from bytebudget.report import label
+        self.assertEqual(label({"name": "__str_0", "text": "Temp: %d\\n"}), '"Temp: %d\\n"')
+
+    def test_a_long_string_is_cut_to_the_column(self):
+        from bytebudget.report import label
+        shown = label({"name": "__str_1", "text": "x" * 80})
+        self.assertEqual(len(shown), 32)
+        self.assertTrue(shown.endswith('..."'))
+
+    def test_other_symbols_keep_their_names(self):
+        from bytebudget.report import label
+        self.assertEqual(label({"name": "main"}), "main")
+
+
 class Cli(unittest.TestCase):
     def test_within_budget(self):
         status, out, _ = run(MAP, "--max-flash", "367", "--max-ram", "1024")

@@ -89,7 +89,7 @@ function ramPanel() {
     .map((s) => ({ id: s.id, label: s.scope ? s.scope + "::" + s.name : s.name, value: s.size, cat: "var" }));
   const rows = top.slice();
   if (STACK) rows.unshift({ label: t("cat.stack"), value: stackTotal, cat: "stack", hatch: stackKind === "bounded", go: () => setView("stack"),
-    valueText: (stackKind === "bounded" ? "\u2264 " : stackKind === "partial" ? "\u2265 " : "") + bytes(stackTotal) });
+    valueText: boundBytes(stackKind, stackTotal) });
   return panel(t("ov.ram"),
     h("p", { class: "lede", text: t("ov.ram.lede") }),
     segmented(parts), breakdownTable(parts, chipRam || ramUsed + stackTotal),
@@ -138,8 +138,7 @@ const SORTERS = {
 
 function stackCell(s) {
   if (!s.stack) return "";
-  const mark = s.stack.status === "bounded" ? "\u2264\u00a0" : s.stack.status === "partial" ? "\u2265\u00a0" : "";
-  return mark + fmt(s.stack.need);
+  return bound(s.stack.status, fmt(s.stack.need));
 }
 
 function flagTags(s) {
@@ -296,7 +295,7 @@ function viewSymbols() {
 function stackSummary() {
   const bits = h("dl", { class: "kv" });
   const add = (k, v) => { bits.append(h("dt", { text: k }), h("dd", { class: "num" }, v)); };
-  add(t("stack.worst"), (stackKind === "bounded" ? "\u2264 " : stackKind === "partial" ? "\u2265 " : "") + bytes(stackTotal));
+  add(t("stack.worst"), boundBytes(stackKind, stackTotal));
   add(t("stack.main"), bytes(STACK.breakdown.main));
   add(t("stack.irq"), bytes(STACK.breakdown.interrupt));
   if (STACK.breakdown.tli) add(t("stack.tli"), bytes(STACK.breakdown.tli));

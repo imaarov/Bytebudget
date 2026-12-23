@@ -42,7 +42,7 @@
     "problem.return_mismatch.help": "call/ret and callf/retf must be paired: this mixes the small and the large memory model.",
     "problem.trap_without_handler.title": "trap executed but no TRAP handler is set",
     "problem.trap_without_handler.help": "The CPU would jump through an empty vector.",
-    "problem.function_pointer.title": "Call through a function pointer ({detail} possible targets)",
+    "problem.function_pointer.title": "Call through a function pointer (possible targets: {detail})",
     "problem.function_pointer.help": "The tool cannot tell which function runs, so it counts the deepest of all functions whose address is loaded as a constant. The real figure is this or smaller.",
     "problem.nesting.title": "Interrupts may nest",
     "problem.nesting.help": "Some code can raise an interrupt priority level while a handler runs, so every handler is counted as if it were active at once. The real figure is this or smaller.",
