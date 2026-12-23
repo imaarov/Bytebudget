@@ -32,8 +32,9 @@ class Probe(unittest.TestCase):
     def test_names_are_the_c_names(self):
         self.assertIn("scale", self.sym)
         self.assertEqual(self.sym["scale"]["label"], "_scale")
-        self.assertIn("__mullong", self.sym)  # the library's own name stays as it is
-        self.assertEqual(self.sym["__mullong"]["origin"], "library")
+        self.assertIn("_mullong", self.sym)  # SDCC's underscore is dropped for library code too
+        self.assertEqual(self.sym["_mullong"]["label"], "__mullong")  # the map's name is kept
+        self.assertEqual(self.sym["_mullong"]["origin"], "library")
 
     def test_static_functions_and_where_they_are_declared(self):
         helper = self.sym["helper"]
@@ -48,7 +49,7 @@ class Probe(unittest.TestCase):
         self.assertEqual(dict(map(tuple, self.sym["helper"]["touches"])), {self.sym["table"]["id"]: 1})
 
     def test_calls_in_both_directions(self):
-        self.assertEqual(self.sym["scale"]["calls"], [self.sym["helper"]["id"], self.sym["__mullong"]["id"]])
+        self.assertEqual(self.sym["scale"]["calls"], [self.sym["helper"]["id"], self.sym["_mullong"]["id"]])
         self.assertEqual(self.sym["helper"]["called_by"], [self.sym["scale"]["id"]])
         self.assertEqual(self.sym["tim_isr"]["interrupt"], {"slot": 25, "irq": 23, "kind": "irq"})
 
@@ -152,6 +153,21 @@ class UnwiredInterrupt(unittest.TestCase):
             model = self.build(folder, "void timer_isr(void) __interrupt(23);\n")
         self.assertNotIn("isr_unwired", {i["code"] for i in model["insights"]})
         self.assertEqual(by_name(model)["timer_isr"]["interrupt"]["irq"], 23)
+
+
+class Origin(unittest.TestCase):
+    def test_a_library_routine_with_a_module_name_is_still_library_code(self):
+        from bytebudget.model import classify
+        from bytebudget.parse_map import parse_map
+        from bytebudget.sizes import Entry
+        routine = Entry("__print_format", 1406, "CODE", "printf_large", 0x8541)
+        mine = Entry("_main", 98, "CODE", "main", 0x8214)
+        self.assertEqual(classify(routine, {"main", "uart"}), ("function", "library"))
+        self.assertEqual(classify(mine, {"main", "uart"}), ("function", "user"))
+        self.assertEqual(classify(routine), ("function", "user"))  # no list: a module name means yours
+        text = "Files Linked                              [ module(s) ]\n\nbuild/main.rel                            [ main ]\n" \
+               "build/two.rel                             [ two, three ]\n\n\nLibraries Linked                          [ object file ]\n\n"
+        self.assertEqual(parse_map(text).modules, ["main", "two", "three"])
 
 
 class StringsAndLocals(unittest.TestCase):

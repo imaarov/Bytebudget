@@ -29,23 +29,31 @@ MODES = {READ: 1, WRITE: 2, READ_WRITE: 3, ADDRESS: 4}
 
 
 # ---------------------------------------------------------------------------
-def classify(entry: Entry) -> tuple[str, str]:
-    """(kind, origin): what the bytes are, and who put them there."""
+def classify(entry: Entry, own: set[str] | None = None) -> tuple[str, str]:
+    """(kind, origin): what the bytes are, and who put them there.
+
+    ``own`` holds the modules of the object files you linked. The map also names the module
+    of some library routines (printf, the 32-bit divide), so an entry is yours only when its
+    module is in that list. Without the list the old rule applies: a module name means yours.
+    """
+    def mine() -> str:
+        return "user" if (entry.module in own if own else entry.module) else "library"
+
     if entry.name == NO_LABEL:
         if entry.area in ("HOME", "GSINIT", "GSFINAL"):
             return "startup", "startup"
         return "unlabeled", "unknown"
     if entry.area in ("DATA", "INITIALIZED"):
-        return "variable", "user" if entry.module else "library"
+        return "variable", mine()
     if entry.area == "CONST":
-        return "const", "user" if entry.module else "library"
+        return "const", mine()
     if entry.area == "INITIALIZER":
         return "initial_values", "user"
     if entry.area == "HOME":
         return ("vectors" if entry.name == "__interrupt_vect" else "startup"), "startup"
     if entry.area in ("GSINIT", "GSFINAL"):
         return "startup", "startup"
-    return "function", "user" if entry.module else "library"
+    return "function", mine()
 
 
 def display_name(entry: Entry, kind: str, origin: str) -> str:
@@ -53,7 +61,7 @@ def display_name(entry: Entry, kind: str, origin: str) -> str:
     name = entry.name
     if kind == "initial_values" and name.startswith("__xinit_"):
         return name[len("__xinit_"):].lstrip("_") or name
-    if origin == "user" and name.startswith("_") and len(name) > 1:
+    if kind in ("function", "variable", "const") and origin != "startup" and name.startswith("_") and len(name) > 1:
         return name[1:]
     return name
 
@@ -97,7 +105,7 @@ class Model:
         ordered = sorted(usage.flash + usage.ram, key=lambda e: (e.area in ("DATA", "INITIALIZED"), e.address))
         names = {}
         for entry in ordered:
-            kind, origin = classify(entry)
+            kind, origin = classify(entry, set(usage.modules))
             symbol = {
                 "id": len(self.symbols), "name": display_name(entry, kind, origin),
                 "label": entry.name, "addr": entry.address, "size": entry.size,
@@ -350,10 +358,8 @@ class Model:
         out = []
         for unit, site in report.chain(entry):
             frame, ret = (site.depth, site.size) if site else (unit.peak, 0)
-            if frame + ret:
-                out.append({"fn": self.symbol_at(unit.entry), "name": self.pretty(unit.name),
-                            "frame": frame, "ret": ret,
-                            "ret_kind": site.kind if site else None})
+            out.append({"fn": self.symbol_at(unit.entry), "name": self.pretty(unit.name),
+                        "frame": frame, "ret": ret, "ret_kind": site.kind if site else None})
         return out
 
     def stack_section(self, report: StackReport, analyzer: Analyzer) -> dict:
@@ -443,7 +449,7 @@ class Model:
             unwired = [s for s in funcs if s.get("iret") and "interrupt" not in s]
             if unwired:
                 add("isr_unwired", "warn", [s["id"] for s in unwired], count=len(unwired))
-            dead = [s for s in funcs if s.get("reachable") is False and s not in unwired]
+            dead = [s for s in funcs if s.get("reachable") is False and s["origin"] == "user" and s not in unwired]
             if dead:
                 size = sum(s["size"] for s in dead)
                 big = flash_limit and size >= 0.05 * flash_limit

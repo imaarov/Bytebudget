@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}" data-lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="generator" content="bytebudget {{version}}">
+<title>{{title}}</title>
+<style>
+@font-face { font-family: "Vazirmatn"; src: url(data:font/woff2;base64,{{font}}) format("woff2"); font-weight: 400 700; font-display: swap; }
+{{css}}
+</style>
+</head>
+<body>
+<a class="skip" id="skip" href="#main">Skip to the report</a>
+<div class="top" id="top"></div>
+<div class="shell">
+<main id="main" role="tabpanel" tabindex="-1"></main>
+<aside class="drawer" id="drawer" hidden></aside>
+</div>
+<footer id="foot"></footer>
+<noscript><p style="padding:16px">This report needs JavaScript. گزارش به جاوااسکریپت نیاز دارد.</p></noscript>
+<script type="application/json" id="model">{{model}}</script>
+<script type="application/json" id="messages">{{messages}}</script>
+<script>
+(function () {
+"use strict";
+{{js}}
+})();
+</script>
+</body>
+</html>

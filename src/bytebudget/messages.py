@@ -22,8 +22,16 @@ def text(key: str, lang: str = "en", **params) -> str:
     return messages[key].format(**params)
 
 
-def names(model: dict, ids: list[int], limit: int = 4) -> str:
-    shown = [model["symbols"][i]["name"] for i in ids[:limit] if i is not None]
+def isolate(code: str, lang: str) -> str:
+    """Keep an identifier left to right inside right-to-left text.
+
+    Without this the underscores that SDCC names start and end with jump to the other side.
+    """
+    return f"\u2066{code}\u2069" if lang == "fa" else code
+
+
+def names(model: dict, ids: list[int], limit: int = 4, lang: str = "en") -> str:
+    shown = [isolate(model["symbols"][i]["name"], lang) for i in ids[:limit] if i is not None]
     return ", ".join(shown) + (f" +{len(ids) - limit}" if len(ids) > limit else "")
 
 
@@ -36,7 +44,7 @@ def problem_title(problem: dict, lang: str = "en") -> str:
 def insight(model: dict, item: dict, lang: str = "en") -> str:
     """One finding as a sentence."""
     code, params = item["code"], dict(item["params"])
-    params["names"] = names(model, item["symbols"])
+    params["names"] = names(model, item["symbols"], lang=lang)
     if code in ("flash_budget", "ram_budget", "stack_budget"):
         key = f"insight.{code}.{item['level']}"
         if key not in catalogue()[lang]:
@@ -47,7 +55,7 @@ def insight(model: dict, item: dict, lang: str = "en") -> str:
             re.sub(r"\s*\(.*\)", "", text(f"problem.{c}.title", lang, detail="…")) +
             (f" ×{n}" if n > 1 else "") for c, n in params["reasons"].items())
     elif code == "stack_nesting":
-        params["reasons"] = ", ".join(text(f"nesting.{r['code']}", lang, name=r["name"])
+        params["reasons"] = ", ".join(text(f"nesting.{r['code']}", lang, name=isolate(r["name"], lang))
                                       for r in params["reasons"])
         key = "insight.stack_nesting"
     else:

@@ -23,7 +23,7 @@ _SYMBOL = re.compile(
 # /usr/share/sdcc/lib/stm8/stm8.lib  [ _mullong.rel ]
 _LIBRARY = re.compile(r"^\S.*\.lib\s+\[\s*(?P<name>\S+)\s*\]\s*$")
 # main.rel      [ main ]
-_OBJECT = re.compile(r"^(?P<path>\S.*?\.rel)(?:\s+\[.*\])?\s*$")
+_OBJECT = re.compile(r"^(?P<path>\S.*?\.rel)(?:\s+\[\s*(?P<modules>.*?)\s*\])?\s*$")
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,7 @@ class LinkerMap:
     symbols: list[Symbol] = field(default_factory=list)
     objects: list[str] = field(default_factory=list)  # linked .rel paths
     libraries: list[str] = field(default_factory=list)  # object files taken from .lib files
+    modules: list[str] = field(default_factory=list)  # modules of the files you linked
 
 
 def parse_map(text: str) -> LinkerMap:
@@ -71,6 +72,7 @@ def parse_map(text: str) -> LinkerMap:
         elif in_files:
             if match := _OBJECT.match(line):
                 result.objects.append(match["path"])
+                result.modules += (match["modules"] or "").replace(",", " ").split()
         elif match := _AREA.match(line):
             in_area = True
             area = Area(match["name"], int(match["start"], 16), int(match["size"], 16))

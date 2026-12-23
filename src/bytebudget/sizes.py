@@ -39,6 +39,7 @@ class Usage:
     listings: list[Listing] = field(default_factory=list)
     areas: list[Area] = field(default_factory=list)
     libraries: list[str] = field(default_factory=list)  # object files taken from libraries
+    modules: list[str] = field(default_factory=list)  # modules of the files you linked
     public: set[str] = field(default_factory=set)  # names in the map, i.e. not static
 
     @property
@@ -115,7 +116,7 @@ def analyze(map_path: Path) -> Usage:
     if not any(area.name == "CODE" for area in linker_map.areas):
         raise ValueError(f"{map_path} does not look like an SDCC STM8 map file")
 
-    usage = Usage(areas=linker_map.areas, libraries=linker_map.libraries,
+    usage = Usage(areas=linker_map.areas, libraries=linker_map.libraries, modules=linker_map.modules,
                   public={symbol.name for symbol in linker_map.symbols})
     listed: list[Symbol] = []
     for object_path in linker_map.objects:
