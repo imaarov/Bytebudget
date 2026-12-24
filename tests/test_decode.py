@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bytebudget.decode import TABLES, decode
 
-from .helpers import write_ihx
+from .helpers import SIMULATOR, write_ihx
 
 SLOT = 8
 BASE = 0x8000
@@ -40,11 +40,11 @@ def ucsim_lengths(image: bytes, addresses):
         script = f'file "{ihx}"\n'
         script += "".join(f"dc 0x{a:x} 0x{a + 5:x}\n" for a in addresses)
         out = subprocess.run(
-            ["sstm8", "-t", "STM8S208", "-b"], input=script + "quit\n",
+            [SIMULATOR, "-t", "STM8S208", "-b"], input=script + "quit\n",
             capture_output=True, text=True, timeout=120,
         ).stdout
     # uCsim echoes the commands into the same stream, so lines are not anchored.
-    seen = [int(a, 16) for a in re.findall(r"0x0([0-9a-f]{4})  [ ?*] ", out)]
+    seen = [int(a, 16) for a in re.findall(r"0x0([0-9a-f]{4}) +(?:[?*] +)?[0-9a-f]{2} ", out)]
     lengths, position = {}, 0
     for address in addresses:
         position = seen.index(address, position)
@@ -52,7 +52,7 @@ def ucsim_lengths(image: bytes, addresses):
     return lengths
 
 
-@unittest.skipUnless(shutil.which("sstm8"), "uCsim (sstm8) is not installed")
+@unittest.skipUnless(SIMULATOR, "uCsim (sstm8) is not installed")
 class AgainstUcsim(unittest.TestCase):
     def test_every_legal_opcode_has_the_same_length(self):
         image, slots = bytearray(), []

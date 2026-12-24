@@ -10,6 +10,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from .helpers import SIMULATOR
+
 PAINT_FROM, PAINT_TO = 0x1000, 0x17FF  # simulated STM8S208 RAM; stack starts at the top
 PATTERNS = (0xAA, 0x55)
 ROW = re.compile(r"^0x([0-9a-f]{5})\s+((?:[0-9a-f]{2} ){16})", re.M)
@@ -20,8 +22,9 @@ def run(ihx: Path, steps: int, pattern: int) -> tuple[int, dict[int, int]]:
     """Returns the stack pointer right after reset and the painted RAM after the run."""
     script = (f'file "{ihx}"\nfill rom 0x{PAINT_FROM:x} 0x{PAINT_TO:x} {pattern}\n'
               f"step 1\nstate\nstep {steps}\ndump rom 0x{PAINT_FROM:x} 0x{PAINT_TO:x} 16\nquit\n")
-    out = subprocess.run(["sstm8", "-t", "STM8S208", "-b"], input=script,
-                         capture_output=True, text=True, timeout=120).stdout
+    out = subprocess.run([SIMULATOR, "-t", "STM8S208", "-b"], input=script,
+                         capture_output=True, text=True, errors="replace",
+                         timeout=120).stdout
     sp = int(SP.findall(out)[0], 16)  # after the first instruction, a jump: nothing pushed yet
     memory = {}
     for address, row in ROW.findall(out):

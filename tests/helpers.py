@@ -1,6 +1,9 @@
+import shutil
 from pathlib import Path
 
 FIXTURES = Path(__file__).parent / "fixtures"
+# The STM8 simulator: "sstm8" up to SDCC 4.4, "ucsim_stm8" in SDCC 4.5.
+SIMULATOR = shutil.which("sstm8") or shutil.which("ucsim_stm8")
 
 
 def ihx_bytes(path: Path) -> int:

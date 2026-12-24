@@ -24,6 +24,7 @@ from bytebudget.image import Image
 from bytebudget.sizes import analyze
 from bytebudget.stack import analyze_stack
 
+from .helpers import SIMULATOR
 from .sim import measure_stack
 
 PROGRAMS = Path(__file__).parent / "stackprogs"
@@ -57,8 +58,8 @@ def tearDownModule():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-@unittest.skipUnless(shutil.which("sdcc") and shutil.which("sstm8"),
-                     "needs SDCC and its simulator (sstm8)")
+@unittest.skipUnless(shutil.which("sdcc") and SIMULATOR,
+                     "needs SDCC and its simulator (sstm8 or ucsim_stm8)")
 class StaticAgainstSimulator(unittest.TestCase):
     def test_every_program_in_every_build(self):
         for variant in VARIANTS:

@@ -22,3 +22,22 @@ jobs:
       - run: python -m unittest -v
       - run: sh examples/pin_toggle/build.sh
       - run: sh examples/uart_logger/build.sh
+
+  # The same tests against the SDCC that each Ubuntu release ships.
+  sdcc:
+    name: SDCC ${{ matrix.sdcc }}
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ubuntu: "22.04", sdcc: "4.0.0" }
+          - { ubuntu: "24.04", sdcc: "4.2.0" }
+          - { ubuntu: "26.04", sdcc: "4.5.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y sdcc sdcc-ucsim python3-venv
+      - run: sdcc --version
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -e .
+      - run: /tmp/venv/bin/python -m unittest -v

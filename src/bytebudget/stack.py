@@ -301,10 +301,32 @@ class Analyzer:
                 unit.peak = max(unit.peak, after)
                 depth, address = after, insn.next
         unit.immediates |= set(addresses.values())
+        unit.immediates |= self._pushed_addresses(unit)
         self._active.pop()
         if self.owner(entry) is None and not unit.insns:
             unit.problems.append(Problem("undecodable", entry))
         return unit
+
+    def _pushed_addresses(self, unit: Unit) -> set[int]:
+        """A function pointer argument pushed as two bytes: ``push low, push high, call``.
+
+        SDCC 4.0 passes printf's output routine this way, so no 16-bit constant
+        ever appears. To keep two unrelated bytes from passing as a pointer, the
+        address must begin a function: a linker symbol, or the byte after a ret.
+        """
+        found = set()
+        for low in unit.body.values():
+            high = unit.body.get(low.next)
+            after = high and unit.body.get(high.next)
+            if not (after and low.mnemonic == high.mnemonic == "push"
+                    and after.mnemonic in ("call", "callf", "callr")
+                    and low.value("#8") is not None and high.value("#8") is not None):
+                continue
+            word = high.value("#8") << 8 | low.value("#8")
+            if self.is_code(word) and (word in self.func_starts
+                                       or self.image.read(word - 1) in (0x81, 0x87)):
+                found.add(word)
+        return found
 
     def _note_return(self, unit: Unit, kind: str | None, address: int) -> None:
         if kind is None:
