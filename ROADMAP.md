@@ -8,12 +8,10 @@
 - **0.3** The interactive report in English and Persian, names for `static`
   functions, local variables and strings, findings (runtime library, unwired
   interrupts, unreferenced functions).
+- **0.4** `bytebudget diff` between two builds, the call chain that pulls each
+  function in (`--why`), and tests on three SDCC versions.
 
 ## Next
-
-**Compare two builds.** `bytebudget diff old.map new.map`: what did this change
-cost, per symbol, in flash, RAM and stack? The report would show it as a third
-view, with the same rulers.
 
 **Measure the stack on a real chip.** bytebudget proves a figure from the code. A
 small C snippet that fills the unused RAM with `0xAA` at start-up and reports how
@@ -31,9 +29,11 @@ the vendor's register list for each chip, checked, not recalled.
 **Names for library helpers.** Routines such as `sub_84cb` are SDCC library code
 with no label in the listing. The library's own symbols could name them.
 
-**Other SDCC versions and the large memory model.** Only SDCC 4.2.0 with the
-default model is tested. Reports of listings that parse wrongly are the most
-useful contribution.
+**The large memory model and SDCC 4.3 and 4.4.** The tests run on 4.0.0, 4.2.0 and
+4.5.0. Reports of listings that parse wrongly are the most useful contribution.
+
+**Comparison in the report.** `diff` prints text, Markdown and JSON. A third view
+in the HTML report would show the change on the same rulers.
 
 ## Maybe
 

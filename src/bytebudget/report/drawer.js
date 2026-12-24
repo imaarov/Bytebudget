@@ -87,7 +87,9 @@ function drawerFor(s) {
         h("p", { class: "muted", text: t("dr.stack.help") })));
     }
     if (s.interrupt) body.append(h("p", { class: "note", text: t("dr.isr", { n: s.interrupt.irq, slot: s.interrupt.slot }) }));
-    if (s.reachable === false) body.append(h("p", { class: "note", text: s.iret ? t("dr.unwired") : t("dr.unreachable") }));
+    if (s.reachable === false && !(s.via && s.via.how === "module")) body.append(h("p", { class: "note", text: s.iret ? t("dr.unwired") : t("dr.unreachable") }));
+    const why = whySection(s);
+    if (why) body.append(why);
     if (s.address_taken) body.append(h("p", { class: "note", text: t("dr.addrtaken") }));
     if (s.via_pointer) body.append(h("p", { class: "note", text: t("dr.viaptr") }));
     if ((s.calls || []).length) body.append(h("div", {}, h("h3", { text: t("dr.calls") }), h("div", { class: "chips" }, s.calls.map(symChip))));
@@ -119,6 +121,27 @@ function drawerFor(s) {
     body.append(h("p", { class: "note", text: t("dr.unlabeled") }));
   }
   return [head, body];
+}
+
+/* Why a function is in the firmware: the chain of calls from main or an interrupt, or the next best thing the map proves. */
+function whySection(s) {
+  const v = s.via;
+  if (!v || (v.how === "root" && v.kind !== "main")) return null;
+  const parts = [h("h3", { text: t("dr.why") })];
+  if (v.how === "root") parts.push(h("p", { class: "muted", text: t("dr.why.main") }));
+  else if (v.how === "calls") {
+    const items = [];
+    v.chain.forEach((id, i) => {
+      if (i) items.push(h("span", { class: "arrow", "aria-hidden": "true", text: isFa() ? "\u2190" : "\u2192" }));
+      items.push(id === s.id ? h("span", { class: "chip here", "aria-current": "true", text: displayName(SY[id]) }) : symChip(id));
+    });
+    parts.push(h("div", { class: "chain" }, items), h("p", { class: "muted", text: t("dr.why.calls") }));
+  } else if (v.how === "pointer") parts.push(h("p", { class: "note", text: t("dr.why.pointer") }));
+  else if (v.how === "module") {
+    parts.push(h("p", { class: "note", text: t("dr.why.module") }),
+      h("div", {}, h("h3", { text: t("dr.why.with") }), h("div", { class: "chips" }, symChip(v.with)), h("p", { class: "muted" }, ltr(v.module + ".rel", "code"))));
+  }
+  return h("div", {}, parts);
 }
 
 function renderDrawer() {

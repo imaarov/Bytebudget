@@ -211,6 +211,8 @@ class Model:
             found = self.symbol_at(address)
             if found is not None:
                 reached.add(found)
+        blind = any(p.code == "indirect_call" for r in ([report.main] if report.main else [])
+                    + [i.result for i in report.interrupts] for _, p in r.problems)
         for i, _ in self.code_symbols():  # decode the rest too, so it can be shown
             analyzer.unit(self.entries[i].address)
         self.bodies: dict[int, Insn] = {}
@@ -223,6 +225,8 @@ class Model:
             if symbol["kind"] != "function":
                 continue
             symbol["reachable"] = symbol["id"] in reached
+            if not symbol["reachable"] and blind:
+                symbol["reachable"] = None  # a call with no known target could be to it
             symbol["calls"], symbol["via_pointer"] = set(), False
             symbol["touches"] = {}
             symbol["io"] = set()
@@ -267,6 +271,55 @@ class Model:
             if at is not None and slot != 0:
                 self.symbols[at]["interrupt"] = {"slot": slot, "irq": slot - 2,
                                                  "kind": {1: "trap", 2: "tli"}.get(slot, "irq")}
+        self._link_chains()
+
+    def _link_chains(self) -> None:
+        """Why each function is in the image, as far as the map and the code prove it.
+
+        ``via`` is one of
+          root     it is main or an interrupt handler: the hardware or the startup code starts it
+          calls    a chain of direct calls from a root (the shortest; ids, root first)
+          pointer  no chain of direct calls, but its address is used as a value
+          module   a library function the linker took along because it sits in the same object
+                   module as a function that is in use (the linker links whole modules)
+        and absent when nothing is known to pull it in.
+        """
+        funcs = {s["id"]: s for s in self.symbols if s["kind"] == "function"}
+        roots = [s for s in funcs.values() if s["name"] == "main" and s["origin"] == "user"]
+        roots += sorted((s for s in funcs.values() if s.get("interrupt")),
+                        key=lambda s: s["interrupt"]["slot"])
+        parent: dict[int, int | None] = {}
+        queue: list[int] = []
+        for root in roots:
+            if root["id"] not in parent:
+                parent[root["id"]] = None
+                queue.append(root["id"])
+        for node in queue:                       # grows while it is walked: a breadth-first search
+            for target in funcs[node]["calls"]:
+                if target in funcs and target not in parent:
+                    parent[target] = node
+                    queue.append(target)
+
+        def chain(of: int) -> list[int]:
+            out = [of]
+            while parent[out[-1]] is not None:
+                out.append(parent[out[-1]])
+            return out[::-1]
+
+        chains = {i: chain(i) for i in parent}
+        for symbol in funcs.values():
+            i = symbol["id"]
+            if i in parent:
+                symbol["via"] = ({"how": "root", "kind": "main" if symbol["name"] == "main" else "interrupt"}
+                                 if parent[i] is None else {"how": "calls", "chain": chains[i]})
+            elif symbol.get("address_taken"):
+                symbol["via"] = {"how": "pointer"}
+            elif symbol["origin"] == "library" and symbol.get("module"):
+                mates = [m for m in funcs.values() if m["module"] == symbol["module"]
+                         and m["origin"] == "library" and m["id"] in parent]
+                if mates:
+                    mate = min(mates, key=lambda m: (len(chains[m["id"]]), m["id"]))
+                    symbol["via"] = {"how": "module", "module": symbol["module"], "with": mate["id"]}
 
     def _touch(self, symbol: dict, address: int, how: str) -> None:
         if SPECIAL_LOW <= address < SPECIAL_HIGH:

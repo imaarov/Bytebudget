@@ -63,6 +63,7 @@ STACK  worst case 104 bytes (upper bound)
 | `--lang en\|fa` | Language the report opens in |
 | `--json FILE` | Everything the report shows, as JSON, for your own scripts |
 | `--top N` | Show only the N biggest symbols in the terminal |
+| `--why NAME` | Say what pulls this function or variable into the firmware |
 | `--no-asm` | Leave the disassembly out of `--html` and `--json` (much smaller files) |
 
 Known chips: STM8S003F3, STM8S103F3, STM8S207 and STM8S208 (C6, C8, CB, K6, R6,
@@ -118,12 +119,47 @@ The report points out what costs you most, for example:
 - the vector table's size and how many slots are in use,
 - flash, RAM and stack against your chip's limits.
 
+## Why is it in my flash?
+
+```
+$ bytebudget build/uart_logger.map --why strlen
+strlen: function, 13 bytes of flash
+  main -> handle -> print_status -> printf -> _print_format -> strlen
+  (the shortest chain of direct calls; other callers may exist)
+```
+
+For a variable or a string it lists the functions that use it. A library function
+that nothing calls is explained too: the linker always takes a whole module. The
+report shows the same chain when you open a function.
+
+## What did my change cost?
+
+Keep the build from before the change, then compare:
+
+```sh
+bytebudget diff before/fw.map build/fw.map --chip STM8S103F3
+```
+
+It lists flash, RAM and stack, and every symbol that was added, removed, grown or
+shrunk. String constants are matched by their text and local `static`s by function
+and name, so SDCC's renumbering is not reported as a change. Two exact stack
+figures are subtracted. If either is a bound, it says only what the bounds prove.
+
+| Option of `diff` | Meaning |
+|---|---|
+| `--fail-flash-growth N`, `--fail-ram-growth N` | Exit 1 if flash or the variables grew by more than N bytes |
+| `--markdown FILE` | A summary you can post as a pull request comment |
+| `--json FILE` | The comparison as JSON |
+| `--old-ihx`, `--new-ihx` | The `.ihx` files, if they are not next to the maps |
+
+`diff` also exits 1 when the new build has an error-level finding.
+
 ## How far to trust the numbers
 
 | What | How it is obtained | How sure |
 |---|---|---|
 | Flash and RAM totals | The linker's `.map`. The flash total is also checked against the data bytes in the `.ihx` | Exact |
-| Size of one symbol | The distance to the next label, cut off at the end of its own module. Library bytes with no label are shown as "(no label)" | Exact for labelled symbols |
+| Size of one symbol | The distance to the next label, cut off at the end of its own module. Library bytes with no label are shown as "(no label)" | Exact for labelled symbols, except the case under [limits](#what-it-does-not-tell-you) |
 | Names | Labels in the `.rst` listings. SDCC's leading underscore is removed. Library routines the map names are named | Exact. Library helpers that have no name show as `sub_XXXX` |
 | Stack | Decoded from the machine code in the `.ihx`: every `call` (2 bytes, 3 for `callf`), `push`, `sub sp`, and 9 bytes for an interrupt | See below |
 | Cycle counts | The numbers SDCC prints in the listing | Not measured on a chip |
@@ -149,11 +185,15 @@ upper bounds are never below it, and lower bounds are never above it
 - **Writes to the interrupt priority registers through a computed pointer** are not
   detected, so nesting that only happens that way is missed.
 - **Function pointers are approximated.** The possible targets are the code
-  addresses that appear as constants in code and data.
+  addresses that appear as constants in code and data, or are pushed as two bytes
+  before a call.
+- **A library routine with no label** can be counted in the size of the symbol in
+  front of it (seen with SDCC 4.0.0's `printf`).
 - **Variables placed with `__at`** live outside the counted areas.
 - **Peripheral registers** are shown by address only.
-- Tested with **STM8 and SDCC 4.2.0** only. Other versions may print the listings
-  differently. If one does, please open an issue with the `.map` and `.rst`.
+- Tested with **SDCC 4.0.0, 4.2.0 and 4.5.0** (the Ubuntu packages). If another
+  version prints something that is read wrongly, please open an issue with the
+  `.map`, `.rst` and `.ihx`.
 - The ordinary interrupt frame was not triggered in the simulator, only `trap`,
   which measured the 9 bytes that bytebudget assumes for an interrupt.
 

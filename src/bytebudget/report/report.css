@@ -177,6 +177,9 @@ main { min-width: 0; }
 button.chip:hover { background: var(--wash); }
 .chip { direction: ltr; unicode-bidi: isolate; }
 .chip.plain { font-family: var(--font); background: var(--wash); border-color: transparent; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 6px; }
+.chain .arrow { color: var(--ink-2); }
+.chip.here { border-color: var(--ink-2); font-weight: 650; }
 
 /* ---------- bars and ranked rows ---------- */
 .rank { display: grid; gap: 2px; }
