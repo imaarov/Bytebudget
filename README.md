@@ -12,18 +12,27 @@ English | [فارسی](README.fa.md)
 Nothing here is guessed. A number is either exact, or it is labelled as an
 upper bound, a lower bound, or unknown, and the report says why.
 
-[Download the example report](docs/example-report.html) (one file, no network)
-to click through it before you install anything.
+**[Open the live example report](https://imaarov.github.io/Bytebudget/example-report.html)**
+to click through it before you install anything. It is one file with no network
+use, so you can also [download it](docs/example-report.html) and open it offline.
 
 ## Install
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
+pipx install git+https://github.com/imaarov/Bytebudget
 ```
 
-On Debian, Ubuntu or Mint, `sudo apt install python3-venv` if the first line
-fails. Python 3.9 or newer, no other dependencies.
+On Debian, Ubuntu and Mint, `sudo apt install pipx` first. pipx puts the
+`bytebudget` command on your PATH without touching your system Python. Python 3.9
+or newer, no other dependencies.
+
+To work on bytebudget itself, clone it and install it into a virtual environment:
+
+```sh
+git clone https://github.com/imaarov/Bytebudget && cd Bytebudget
+python3 -m venv .venv && . .venv/bin/activate     # needs python3-venv on Debian and Mint
+pip install -e .
+```
 
 ## Use
 

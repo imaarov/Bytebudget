@@ -1,0 +1,44 @@
+name: A crash, an error, or a number that looks wrong
+description: bytebudget failed on your build, or its report disagrees with what you know
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. The files SDCC wrote are what I need to reproduce this. Only SDCC 4.2.0
+        has been tested so far, so a report from another version is especially useful.
+  - type: input
+    id: sdcc
+    attributes:
+      label: Output of `sdcc --version`
+      placeholder: "SDCC : ... stm8 4.2.0 #13081 (Linux)"
+    validations:
+      required: true
+  - type: input
+    id: chip
+    attributes:
+      label: Chip and compiler options
+      description: For example STM8S103F3, `--opt-code-size`, `--model-large`.
+  - type: textarea
+    id: commands
+    attributes:
+      label: The commands you ran
+      description: The build, then the bytebudget command line.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a wrong number, say which symbol and what value you believe is right and why.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: The files
+      description: |
+        Zip the `.map`, the `.rst` files and the `.ihx`, and drag the zip here (GitHub does not
+        accept those extensions directly). If the code is private, a small program that shows
+        the same problem is enough.

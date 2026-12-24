@@ -8,16 +8,23 @@
 
 در این ابزار چیزی حدس زده نمی‌شود. هر عدد یا دقیق است، یا صریحاً «کران بالا»، «کران پایین» یا «نامعلوم» نامیده می‌شود و گزارش دلیلش را می‌گوید.
 
-پیش از نصب می‌توانید [گزارش نمونه](docs/example-report.html) را دانلود کنید و در مرورگر باز کنید. یک فایل است و شبکه نمی‌خواهد.
+پیش از نصب، **[گزارش نمونهٔ زنده](https://imaarov.github.io/Bytebudget/example-report.html)** را باز کنید و در آن بگردید. یک فایل است و شبکه نمی‌خواهد، پس می‌توانید [دانلودش](docs/example-report.html) کنید و بدون اینترنت هم باز کنید.
 
 ## نصب
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
+pipx install git+https://github.com/imaarov/Bytebudget
 ```
 
-در دبیان، اوبونتو و مینت اگر خط اول خطا داد، `sudo apt install python3-venv` را بزنید. پایتون ۳٫۹ یا جدیدتر لازم است و به بستهٔ دیگری نیاز ندارد.
+در دبیان، اوبونتو و مینت اول `sudo apt install pipx` را بزنید. pipx فرمان `bytebudget` را بدون دست‌زدن به پایتون سیستم در PATH می‌گذارد. پایتون ۳٫۹ یا جدیدتر لازم است و به بستهٔ دیگری نیاز ندارد.
+
+برای کار روی خود bytebudget، آن را کلون کنید و در یک محیط مجازی نصب کنید:
+
+```sh
+git clone https://github.com/imaarov/Bytebudget && cd Bytebudget
+python3 -m venv .venv && . .venv/bin/activate     # در دبیان و مینت به python3-venv نیاز دارد
+pip install -e .
+```
 
 ## استفاده
 
